@@ -20,7 +20,7 @@ class Config:
     CAMERA_SOURCE = "photo.jpg"  # image/video path, or "/dev/videoN" for the webcam
     FRAME_WIDTH = 640
     FRAME_HEIGHT = 480
-    FPS_TARGET = 4
+    FPS_TARGET = 15          # dashboard stream fps (inference runs async in its own thread)
 
     # YOLOv8
     CONFIDENCE_THRESHOLD = 0.45
@@ -55,6 +55,33 @@ class Config:
     DOORBELL_EVENT_COOLDOWN = 5.0  # seconds between saved snapshots
     DEFAULT_PRIORITY = 5
 
+    # Face recognition (known / unknown visitor)
+    YUNET_PATH = os.path.join(MODEL_DIR, "face_detection_yunet_2023mar.onnx")
+    SFACE_PATH = os.path.join(MODEL_DIR, "face_recognition_sface_2021dec.onnx")
+    KNOWN_FACES_DIR = os.path.join(BASE_DIR, "known_faces")
+    FACE_DB_PATH = os.path.join(KNOWN_FACES_DIR, "embeddings.npz")
+    FACE_DET_THRESHOLD = 0.7      # YuNet face confidence
+    FACE_MATCH_THRESHOLD = 0.363  # SFace cosine; OpenCV's recommended value, tune with eval_recognition.py
+    FACE_MIN_SIZE = 40            # px; smaller faces are skipped (too far to trust)
+    FACE_RECHECK_SEC = 2.0        # re-run recognition on an already-identified person this often
+    FACE_RETRY_SEC = 0.5          # retry sooner when last result was no-face / a new person appeared
+    FACE_DET_MAX_SIDE = 320       # downscale the head crop before YuNet (faster, same accuracy)
+    ENABLE_FACE_RECOGNITION = True
+    EVENT_CSV = os.path.join(LOG_DIR, "visits.csv")
+    # Phone notifications (self-hosted ntfy on the board, LAN only). See notifier.py
+    NTFY_ENABLED = True
+    NTFY_URL = "http://127.0.0.1:2586/doorbell"
+    NTFY_ATTACH_SNAPSHOT = True
+    DASHBOARD_URL = ""            # e.g. "http://10.82.218.50:5000" -> tapping the notification opens the dashboard
+
+    # Doorbell visit logic
+    VISIT_GAP_SEC = 4.0           # nobody near the door this long -> visit over
+    KNOWN_COOLDOWN_SEC = 60.0     # don't re-announce the same known person within this
+    UNKNOWN_COOLDOWN_SEC = 20.0
+    HIDDEN_FACE_ANNOUNCE_SEC = 3.0  # person at the door but no face for this long -> announce anyway
+    ANNOUNCE_DISTANCES = {"close", "medium"}
+    DELIVERY_ITEMS = {"backpack", "handbag", "suitcase"}  # stretch: person + parcel-like object
+
     # Distance estimation thresholds (bbox area / frame area)
     DISTANCE_CLOSE_THRESHOLD = 0.15
     DISTANCE_MEDIUM_THRESHOLD = 0.05
@@ -86,6 +113,6 @@ class Config:
         """Create every required directory if missing."""
         for d in [
             Config.MODEL_DIR, Config.LOG_DIR, Config.SNAPSHOT_DIR,
-            Config.DATA_DIR, Config.TEMPLATE_DIR, Config.STATIC_DIR,
+            Config.DATA_DIR, Config.TEMPLATE_DIR, Config.STATIC_DIR, Config.KNOWN_FACES_DIR,
         ]:
             os.makedirs(d, exist_ok=True)

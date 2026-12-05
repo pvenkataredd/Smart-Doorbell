@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Doorbell</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#121820; --panel2:#18202b; --line:#232d3a;
+    --text:#e6edf3; --mute:#8592a3; --dim:#5b6676;
+    --known:#3fb950; --unknown:#f85149; --hidden:#d29922; --accent:#58a6ff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       padding:16px;padding-bottom:40px;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1240px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+  header h1{font-size:18px;font-weight:650;letter-spacing:.2px}
+  .pill{font-size:11.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mute);display:inline-flex;align-items:center;gap:6px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+  .pill.on .dot{background:var(--known);box-shadow:0 0 8px var(--known)}
+  .grow{flex:1}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);
+         padding:7px 12px;border-radius:8px}
+  button:hover{border-color:#34404f}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#06121f;font-weight:600}
+  #soundBtn.on{border-color:var(--known);color:var(--known)}
+
+  /* alert banner */
+  #banner{display:none;align-items:center;gap:14px;padding:12px 14px;border-radius:12px;margin-bottom:14px;
+          border:1px solid;animation:pop .35s ease}
+  #banner.show{display:flex}
+  #banner img{width:52px;height:52px;border-radius:10px;object-fit:cover;background:#000}
+  #banner .t{font-size:16px;font-weight:650}
+  #banner .s{color:var(--mute);font-size:12.5px}
+  #banner.known{background:rgba(63,185,80,.10);border-color:rgba(63,185,80,.45)}
+  #banner.unknown{background:rgba(248,81,73,.12);border-color:rgba(248,81,73,.55)}
+  #banner.hidden{background:rgba(210,153,34,.12);border-color:rgba(210,153,34,.5)}
+  #banner.unknown .t{color:var(--unknown)} #banner.known .t{color:var(--known)} #banner.hidden .t{color:var(--hidden)}
+  @keyframes pop{from{transform:translateY(-6px);opacity:0}to{transform:none;opacity:1}}
+
+  .main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:14px}
+  @media (max-width:900px){.main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);font-weight:600;margin-bottom:10px;
+           display:flex;align-items:center;gap:8px}
+  .video{position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:4/3}
+  .video img{width:100%;height:100%;object-fit:contain;display:block}
+  .live{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:6px;font-size:11px;
+        font-weight:700;letter-spacing:.6px;display:flex;align-items:center;gap:6px}
+  .live .dot{background:var(--unknown);animation:blink 1.4s infinite}
+  .visitflag{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:6px;font-size:11px;display:none}
+  .visitflag.show{display:block}
+  @keyframes blink{50%{opacity:.25}}
+
+  .side{display:flex;flex-direction:column;gap:14px}
+  /* at the door */
+  .door{display:flex;gap:14px;align-items:center;min-height:96px}
+  .door .ph{width:84px;height:84px;border-radius:14px;background:var(--panel2);object-fit:cover;flex:none;border:2px solid var(--line)}
+  .door .name{font-size:20px;font-weight:700}
+  .door .sub{color:var(--mute);font-size:12.5px;margin-top:2px}
+  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-top:6px;letter-spacing:.3px}
+  .tag.known{background:rgba(63,185,80,.15);color:var(--known)}
+  .tag.unknown{background:rgba(248,81,73,.15);color:var(--unknown)}
+  .tag.hidden{background:rgba(210,153,34,.15);color:var(--hidden)}
+  .tag.del{background:rgba(88,166,255,.15);color:var(--accent);margin-left:4px}
+  .empty{color:var(--dim);font-size:13px}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:var(--panel2);border-radius:10px;padding:10px}
+  .stat .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:11px;color:var(--mute);margin-top:1px}
+  .stat.k .v{color:var(--known)} .stat.u .v{color:var(--unknown)} .stat.h .v{color:var(--hidden)}
+
+  .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .metric{background:var(--panel2);border-radius:10px;padding:9px 10px}
+  .metric .v{font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
+  .metric .v small{font-size:11px;color:var(--mute);font-weight:500;margin-left:2px}
+  .metric .l{font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
+  .bar{height:3px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .6s}
+  .pipe{font-size:11.5px;color:var(--mute);margin-top:10px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+  .pipe b{color:var(--text);font-weight:600;background:var(--panel2);padding:2px 7px;border-radius:6px}
+
+  .people{display:flex;flex-wrap:wrap;gap:6px}
+  .person{background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:12.5px}
+  .person span{color:var(--mute);font-size:11px;margin-left:4px}
+  .person{display:inline-flex;align-items:center;gap:2px}
+  .person .x{border:0;background:none;color:var(--dim);padding:0 0 0 6px;font-size:15px;line-height:1}
+  .person .x:hover{color:var(--unknown)}
+
+  /* timeline */
+  .tl-head{display:flex;align-items:center;gap:8px;margin:18px 0 10px}
+  .tl-head h2{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);font-weight:600}
+  .filters{display:flex;gap:6px;margin-left:auto}
+  .filters button{padding:4px 10px;font-size:12px;border-radius:99px}
+  .filters button.sel{background:var(--text);color:var(--bg);border-color:var(--text)}
+  #timeline{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  .ev{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--dim);border-radius:12px;padding:10px;display:flex;gap:10px;
+      animation:pop .35s ease}
+  .ev.known{border-left-color:var(--known)} .ev.unknown{border-left-color:var(--unknown)} .ev.hidden{border-left-color:var(--hidden)}
+  .ev img{width:64px;height:64px;border-radius:10px;object-fit:cover;background:#000;flex:none;cursor:zoom-in}
+  .ev .n{font-weight:650}
+  .ev .m{color:var(--mute);font-size:11.5px}
+  .ev form{display:flex;gap:6px;margin-top:7px}
+  .ev input{flex:1;min-width:0;font:inherit;font-size:12.5px;background:var(--bg);color:var(--text);border:1px solid var(--line);
+            border-radius:7px;padding:5px 8px}
+  .ev form button{padding:5px 9px;font-size:12px}
+  .ev .msg{font-size:11.5px;margin-top:5px}
+  .ok{color:var(--known)} .err{color:var(--unknown)}
+
+  #lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:9;padding:20px}
+  #lightbox.show{display:flex}
+  #lightbox img{max-width:100%;max-height:90vh;border-radius:12px}
+  footer{color:var(--dim);font-size:11.5px;text-align:center;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔔 Offline Smart Doorbell</h1>
+    <span class="pill" id="conn"><span class="dot"></span><span id="connTxt">connecting</span></span>
+    <span class="pill">📶 no cloud · on-device</span>
+    <span class="grow"></span>
+    <button id="phoneBtn" title="Send a test push to the ntfy app">📱 Test phone</button>
+    <button id="soundBtn" title="Chime + vibrate on new visitors">🔕 Tap to enable sound</button>
+  </header>
+
+  <div id="banner"><img id="bImg" alt=""><div class="grow"><div class="t" id="bT"></div><div class="s" id="bS"></div></div>
+    <button onclick="hideBanner()">Dismiss</button></div>
+
+  <div class="main">
+    <div class="card">
+      <h2>Front door camera</h2>
+      <div class="video">
+        <img id="vf" src="/video_feed" alt="Live feed">
+        <div class="live"><span class="dot"></span>LIVE</div>
+        <div class="visitflag" id="visitFlag">👤 someone at the door</div>
+      </div>
+      <div class="pipe">Pipeline:
+        <b>USB cam 640×480</b>→<b>YOLOv8n person</b>→<b>distance gate</b>→<b>YuNet face</b>→<b>SFace 128-d</b>→<b>cosine match</b>→<b>visit logic</b>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h2>At the door</h2>
+        <div class="door" id="door"><div class="empty">Nobody yet today.</div></div>
+      </div>
+
+      <div class="card">
+        <h2>Today</h2>
+        <div class="stats">
+          <div class="stat k"><div class="v" id="cK">0</div><div class="l">Known</div></div>
+          <div class="stat u"><div class="v" id="cU">0</div><div class="l">Unknown</div></div>
+          <div class="stat h"><div class="v" id="cD">0</div><div class="l">Deliveries</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Edge performance <span class="grow"></span><span style="text-transform:none;letter-spacing:0;color:var(--dim)">Arduino UNO Q · CPU only</span></h2>
+        <div class="metrics">
+          <div class="metric"><div class="l">Video</div><div class="v" id="mS">–<small>fps</small></div></div>
+          <div class="metric"><div class="l">Detection</div><div class="v" id="mI">–<small>fps</small></div></div>
+          <div class="metric"><div class="l">Latency</div><div class="v" id="mL">–<small>ms</small></div></div>
+          <div class="metric"><div class="l">YOLO</div><div class="v" id="mY">–<small>ms</small></div></div>
+          <div class="metric"><div class="l">Face ID</div><div class="v" id="mF">–<small>ms</small></div></div>
+          <div class="metric"><div class="l">CPU temp</div><div class="v" id="mT">–<small>°C</small></div></div>
+          <div class="metric"><div class="l">CPU</div><div class="v" id="mC">–<small>%</small></div><div class="bar"><i id="bC"></i></div></div>
+          <div class="metric"><div class="l">Memory</div><div class="v" id="mM">–<small>%</small></div><div class="bar"><i id="bM"></i></div></div>
+          <div class="metric"><div class="l">Internet</div><div class="v" style="color:var(--known)">not used</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Household</h2>
+        <div class="people" id="people"><span class="empty">No one enrolled</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tl-head">
+    <h2>Visitor timeline</h2>
+    <div class="filters" id="filters">
+      <button class="sel" data-f="all">All</button>
+      <button data-f="known">Known</button>
+      <button data-f="unknown">Unknown</button>
+      <button data-f="hidden">No face</button>
+    </div>
+  </div>
+  <div id="timeline"><div class="empty">No visits logged yet.</div></div>
+
+  <footer>All inference runs on the board. Video and faces never leave the local network.</footer>
+</div>
+
+<div id="lightbox" onclick="this.classList.remove('show')"><img id="lbImg" alt=""></div>
+
+<script src="/static/socket.io.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const S = io();
+let events = [], filter = 'all', audio = null, bannerTimer = null;
+
+/* ---------- helpers ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const img = f => f ? '/snapshots/' + encodeURIComponent(f) : '';
+function ago(t){
+  const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+  if (s < 10) return 'just now'; if (s < 60) return Math.floor(s) + 's ago';
+  if (s < 3600) return Math.floor(s/60) + ' min ago'; if (s < 86400) return Math.floor(s/3600) + ' h ago';
+  return new Date(t).toLocaleDateString();
+}
+const clock = t => new Date(t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+function title(e){
+  if (e.kind === 'known') return e.identity;
+  if (e.kind === 'unknown') return 'Unknown visitor';
+  return 'Someone';
+}
+function headline(e){
+  if (e.kind === 'known') return `${e.identity} is at the door`;
+  if (e.kind === 'unknown') return e.delivery ? 'Possible delivery — unknown person' : 'Unknown visitor at the door';
+  return e.delivery ? 'Possible delivery — face not visible' : "Someone's at the door — face not visible";
+}
+const tagHtml = e => `<span class="tag ${e.kind}">${e.kind === 'hidden' ? 'NO FACE' : e.kind.toUpperCase()}</span>` +
+                     (e.delivery ? '<span class="tag del">📦 DELIVERY?</span>' : '');
+const isToday = t => new Date(t).toDateString() === new Date().toDateString();
+
+/* ---------- rendering ---------- */
+function renderDoor(){
+  const e = events[events.length - 1];
+  if (!e){ $('door').innerHTML = '<div class="empty">Nobody yet today.</div>'; return; }
+  $('door').innerHTML =
+    `<img class="ph" src="${img(e.face || e.snapshot)}" style="border-color:var(--${e.kind})" onclick="zoom('${img(e.snapshot)}')">
+     <div><div class="name">${esc(title(e))}</div>
+     <div class="sub">${clock(e.time)} · ${ago(e.time)}${e.kind === 'known' && !e.enrolled ? ' · match ' + Number(e.score).toFixed(2) : ''}</div>
+     ${tagHtml(e)}</div>`;
+}
+function renderCounts(){
+  const t = events.filter(e => isToday(e.time));
+  $('cK').textContent = t.filter(e => e.kind === 'known').length;
+  $('cU').textContent = t.filter(e => e.kind === 'unknown').length;
+  $('cD').textContent = t.filter(e => e.delivery).length;
+}
+function evCard(e){
+  const canSave = e.kind === 'unknown' && !e.enrolled;
+  return `<div class="ev ${e.kind}" id="ev_${e.id}">
+    <img src="${img(e.face || e.snapshot)}" onclick="zoom('${img(e.snapshot)}')" loading="lazy">
+    <div style="flex:1;min-width:0">
+      <div class="n">${esc(title(e))}${e.enrolled ? ' <span class="ok" style="font-size:11px">✓ saved</span>' : ''}</div>
+      <div class="m">${clock(e.time)} · ${ago(e.time)} · ${esc(e.distance)}</div>
+      <div class="m">${e.enrolled ? 'added from dashboard · ' : (e.kind === 'known' ? 'match ' + Number(e.score).toFixed(2) + ' · ' : '')}${Math.round(e.latency_ms)} ms</div>
+      ${tagHtml(e)}
+      ${canSave ? `<form onsubmit="return enroll(event,'${e.id}')"><input placeholder="Who is this?" maxlength="30">
+                   <button class="primary">Save</button></form><div class="msg"></div>` : ''}
+    </div></div>`;
+}
+function renderTimeline(){
+  // keep anything typed into "Who is this?" boxes across re-renders
+  const typed = {}, focused = document.activeElement && document.activeElement.closest('.ev');
+  document.querySelectorAll('.ev input').forEach(i => { if (i.value) typed[i.closest('.ev').id] = i.value; });
+  const list = events.filter(e => filter === 'all' || e.kind === filter).slice(-60).reverse();
+  $('timeline').innerHTML = list.length ? list.map(evCard).join('') : '<div class="empty">No visits here yet.</div>';
+  for (const [id, v] of Object.entries(typed)){ const i = document.querySelector('#' + id + ' input'); if (i) i.value = v; }
+  if (focused){ const i = document.querySelector('#' + focused.id + ' input'); if (i) i.focus(); }
+}
+function renderAll(){ renderDoor(); renderCounts(); renderTimeline(); }
+function renderPeople(p){
+  $('people').innerHTML = p.length
+    ? p.map(x => `<span class="person">${esc(x.name)}<span>${x.count} samples</span>` +
+                 `<button class="x" title="Remove ${esc(x.name)}" data-name="${esc(x.name)}">×</button></span>`).join('')
+    : '<span class="empty">No one enrolled</span>';
+}
+
+/* ---------- alerts: banner, chime, vibration ---------- */
+function showBanner(e){
+  const b = $('banner');
+  b.className = 'show ' + e.kind;
+  $('bImg').src = img(e.face || e.snapshot);
+  $('bT').textContent = headline(e);
+  $('bS').textContent = `${clock(e.time)} · detected in ${Math.round(e.latency_ms)} ms on-device`;
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(hideBanner, e.kind === 'known' ? 8000 : 20000);
+  document.title = (e.kind === 'known' ? '🟢 ' : '🔴 ') + headline(e);
+}
+function hideBanner(){ $('banner').className = ''; document.title = 'Doorbell'; }
+
+function tone(f, start, dur, type='sine', vol=0.25){
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0, audio.currentTime + start);
+  g.gain.linearRampToValueAtTime(vol, audio.currentTime + start + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + start + dur);
+  o.connect(g).connect(audio.destination);
+  o.start(audio.currentTime + start); o.stop(audio.currentTime + start + dur + 0.05);
+}
+function chime(kind){
+  if (!audio) return;
+  if (kind === 'known'){ tone(880, 0, 0.5); tone(660, 0.35, 0.8); }               // ding-dong
+  else if (kind === 'unknown'){ for (let i = 0; i < 3; i++) tone(980, i*0.22, 0.15, 'square', 0.15); }
+  else { tone(740, 0, 0.35); tone(740, 0.4, 0.35); }
+  if (navigator.vibrate) navigator.vibrate(kind === 'unknown' ? [200,100,200,100,300] : [150,80,150]);
+}
+/* spoken announcement, uses the device's own (offline) voice when available */
+let voice = null;
+function pickVoice(){
+  if (!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices().filter(v => v.lang && v.lang.startsWith('en'));
+  voice = vs.find(v => v.localService && /samantha|daniel|karen|aria|jenny|zira|david|google us/i.test(v.name))
+       || vs.find(v => v.localService) || vs[0] || null;
+}
+if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function speak(text){
+  if (!('speechSynthesis' in window) || !audio || audio.state !== 'running') return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  if (voice) u.voice = voice;
+  u.rate = 1.0; u.pitch = 1.0;
+  speechSynthesis.speak(u);
+}
+function spoken(e){
+  if (e.kind === 'known') return `${e.identity} is at the door`;
+  if (e.kind === 'unknown') return e.delivery ? 'Possible delivery. Unknown person at the door' : 'Unknown visitor at the door';
+  return e.delivery ? 'Possible delivery at the door' : 'Someone is at the door';
+}
+
+function enableSound(play){
+  if (audio) return;
+  audio = new (window.AudioContext || window.webkitAudioContext)();
+  if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''));  // unlock voice (iOS)
+  $('soundBtn').textContent = '🔔 Sound on'; $('soundBtn').classList.add('on');
+  if (play){ chime('known'); setTimeout(() => speak('Doorbell sound is on'), 1100); }
+}
+// browsers only allow audio after a tap: the first tap anywhere turns sound on
+document.addEventListener('pointerdown', e => { if (e.target.id !== 'soundBtn') enableSound(false); }, {once:true});
+$('soundBtn').onclick = () => {
+  if (!audio){
+    enableSound(true);
+  } else if (audio.state === 'running'){
+    audio.suspend(); $('soundBtn').textContent = '🔕 Sound off'; $('soundBtn').classList.remove('on');
+  } else {
+    audio.resume(); $('soundBtn').textContent = '🔔 Sound on'; $('soundBtn').classList.add('on');
+  }
+};
+
+/* ---------- enroll unknown visitor ---------- */
+async function enroll(ev, id){
+  ev.preventDefault();
+  const card = $('ev_' + id), input = card.querySelector('input'), msg = card.querySelector('.msg');
+  const name = input.value.trim();
+  if (!name) return false;
+  msg.className = 'msg'; msg.textContent = 'Saving…';
+  try{
+    const r = await fetch('/api/enroll', {method:'POST', headers:{'Content-Type':'application/json'},
+                                          body: JSON.stringify({event_id:id, name})});
+    const j = await r.json();
+    msg.className = 'msg ' + (j.ok ? 'ok' : 'err'); msg.textContent = j.msg;
+  }catch(e){ msg.className = 'msg err'; msg.textContent = 'Board not reachable'; }
+  return false;
+}
+$('phoneBtn').onclick = async () => {
+  const b = $('phoneBtn'); b.textContent = '📱 Sending…';
+  try{
+    const j = await (await fetch('/api/test_notify', {method:'POST'})).json();
+    b.textContent = j.ok ? '📱 Sent ✓' : '📱 Failed';
+    if (!j.ok) alert(j.msg);
+  }catch(e){ b.textContent = '📱 Failed'; }
+  setTimeout(() => b.textContent = '📱 Test phone', 3000);
+};
+$('people').onclick = async e => {
+  const name = e.target.dataset && e.target.dataset.name;
+  if (!name || !confirm(`Remove ${name}? They will show up as "Unknown" from now on.`)) return;
+  try{
+    const j = await (await fetch('/api/people/' + encodeURIComponent(name), {method:'DELETE'})).json();
+    if (!j.ok) alert(j.msg);
+    fetch('/api/people').then(r => r.json()).then(renderPeople);
+  }catch(err){ alert('Board not reachable'); }
+};
+function zoom(src){ if (!src) return; $('lbImg').src = src; $('lightbox').classList.add('show'); }
+
+/* ---------- socket ---------- */
+S.on('connect', () => {
+  $('conn').classList.add('on'); $('connTxt').textContent = 'board online';
+  fetch('/api/events').then(r => r.json()).then(x => { events = x; renderAll(); });
+  fetch('/api/people').then(r => r.json()).then(renderPeople);
+  $('vf').src = '/video_feed?' + Date.now();       // reconnect stream after a drop
+});
+S.on('disconnect', () => { $('conn').classList.remove('on'); $('connTxt').textContent = 'board offline'; });
+S.on('visitor', e => {
+  events.push(e); renderAll(); showBanner(e); chime(e.kind);
+  setTimeout(() => speak(spoken(e)), e.kind === 'known' ? 1100 : 800);   // after the chime
+});
+S.on('event_update', u => {
+  const i = events.findIndex(e => e.id === u.id);
+  if (i >= 0) events[i] = u;
+  renderAll();
+});
+S.on('people', renderPeople);
+S.on('metrics', m => {
+  const set = (id, v, d=0) => { const el = $(id); el.firstChild.nodeValue = (v == null ? '–' : Number(v).toFixed(d)); };
+  set('mS', m.stream_fps); set('mI', m.infer_fps, 1); set('mL', m.infer_ms);
+  set('mY', m.yolo_ms); set('mF', m.face_ms); set('mT', m.cpu_temp, 0);
+  set('mC', m.cpu_pct); set('mM', m.mem_pct);
+  $('bC').style.width = (m.cpu_pct || 0) + '%'; $('bM').style.width = (m.mem_pct || 0) + '%';
+  $('visitFlag').classList.toggle('show', !!m.visit_active);
+});
+
+$('filters').onclick = e => {
+  if (!e.target.dataset.f) return;
+  filter = e.target.dataset.f;
+  [...$('filters').children].forEach(b => b.classList.toggle('sel', b === e.target));
+  renderTimeline();
+};
+setInterval(() => { renderDoor(); renderTimeline(); }, 15000);
+</script>
+</body>
+</html>

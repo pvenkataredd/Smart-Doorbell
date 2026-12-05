@@ -1,0 +1,17 @@
+# private / generated on the board
+known_faces/
+logs/
+ntfy-cache/
+
+# models (download with get_face_models.sh; yolov8n.onnx exported separately)
+models/
+*.onnx
+*.engine
+
+# local junk
+__pycache__/
+*.pyc
+.DS_Store
+.dist/
+backup_original/
+*.zip
